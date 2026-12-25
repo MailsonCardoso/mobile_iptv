@@ -456,8 +456,8 @@
               <input id="xPass" type="password" placeholder="Sua senha" autocomplete="current-password" class="h-12 px-4 rounded-xl bg-black/50 border border-white/10 text-sm text-white placeholder-zinc-500 outline-none focus:border-indigo-500" />
             </div>
             <label class="flex items-center gap-2.5 text-xs text-zinc-300 px-1 py-1">
-              <input id="xCors" type="checkbox" checked class="w-4 h-4 accent-indigo-500 rounded" />
-              Usar Proxy HTTPS (Cloudflare Worker)
+              <input id="xCors" type="checkbox" class="w-4 h-4 accent-indigo-500 rounded" />
+              Usar Proxy CORS (opcional — apenas se configurado)
             </label>
             <div class="grid grid-cols-2 gap-2">
               <button type="button" onclick="saveCredentialsManual()" class="h-12 rounded-xl bg-white/10 border border-white/10 text-white text-xs font-bold active:scale-[0.99] transition">
@@ -477,7 +477,7 @@
           </div>
           <label class="flex items-center gap-2.5 text-xs text-zinc-300 px-1 py-1">
             <input id="m3uCors" type="checkbox" class="w-4 h-4 accent-indigo-500 rounded" />
-            Usar Proxy HTTPS (Cloudflare Worker)
+            Usar Proxy CORS (opcional — apenas se configurado)
           </label>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" onclick="saveM3uLinkManual()" class="h-12 rounded-xl bg-white/10 border border-white/10 text-white text-xs font-bold active:scale-[0.99] transition">
@@ -542,11 +542,12 @@
   </div>
 
   <script>
-    // Altere aqui se o nome do seu Worker na Cloudflare for diferente
-    const WORKER_PROXY_URL = 'https://iptv-proxy.dutrel-dutrel1.workers.dev/proxy?url=';
+    // Proxy desativado por padrão (o Worker antigo da Cloudflare foi removido).
+    // Se um dia subir outro proxy HTTPS, cole a URL aqui (ex: 'https://seu-proxy.com/proxy?url=')
+    const WORKER_PROXY_URL = '';
 
     function corsUrl(url, use) {
-      return use ? WORKER_PROXY_URL + encodeURIComponent(url) : url;
+      return (use && WORKER_PROXY_URL) ? WORKER_PROXY_URL + encodeURIComponent(url) : url;
     }
 
     // Prompt nativo de instalação PWA (Android Chrome)
