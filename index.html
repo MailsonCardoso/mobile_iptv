@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07070b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="StreamVibe" />
+  <title>StreamVibe Mobile — IPTV PWA</title>
+
+  <!-- Manifest externo (opcional ao hospedar em HTTPS) -->
+  <link rel="manifest" href="manifest.json" />
+  <!-- Favicon & Ícone iOS 180px -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='url(%23g)'/%3E%3Cpolygon points='195,140 385,256 195,372' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='url(%23g)'/%3E%3Cpolygon points='195,140 385,256 195,372' fill='%23ffffff'/%3E%3C/svg%3E" />
+
+  <!-- HLS.js para reprodução .m3u8 no Android/Chrome -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+  <!-- Tailwind CSS para layout responsivo mobile-first -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    :root {
+      --bg-base: #07070b;
+      --bg-surface: #11111a;
+      --bg-card: #181826;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, 0.18);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-base);
+      color: #f4f4f7;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Estrutura principal do App Mobile */
+    #appShell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      padding-top: var(--safe-top);
+    }
+
+    #topHeader {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(12, 12, 20, 0.92);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+    }
+
+    /* Player fixo 16:9 no topo quando reproduzindo */
+    #playerDock {
+      flex-shrink: 0;
+      width: 100%;
+      background: #000;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+
+    .player-aspect {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 36vh;
+      background: #000;
+      overflow: hidden;
+    }
+
+    .player-aspect video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    /* Área rolável principal */
+    #mainScroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px 12px calc(84px + var(--safe-bottom));
+    }
+
+    /* Barra de navegação inferior fixa (estilo app nativo) */
+    #bottomNav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 6px 6px calc(8px + var(--safe-bottom));
+      background: rgba(12, 12, 20, 0.96);
+      border-top: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+    }
+
+    .nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 50px;
+      border-radius: 12px;
+      color: #8b8da3;
+      font-size: 0.68rem;
+      font-weight: 600;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .nav-btn.active {
+      color: #fff;
+      background: var(--accent-soft);
+    }
+
+    .nav-btn.active svg { stroke: #818cf8; }
+
+    /* Chips horizontais de categoria */
+    .chips-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .chips-row::-webkit-scrollbar { display: none; }
+
+    .chip-btn {
+      flex-shrink: 0;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: #c7c9db;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .chip-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Range de progresso VOD */
+    input[type="range"].mob-range {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.25);
+      outline: none;
+      flex: 1;
+      min-width: 0;
+    }
+    input[type="range"].mob-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #fff;
+    }
+
+    /* Modais Full Mobile Sheet */
+    .mob-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(4, 4, 8, 0.9);
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    /* Tela de Login Nativa em Tela Cheia */
+    #authModal {
+      justify-content: center;
+      align-items: center;
+      padding: calc(20px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
+      background:
+        radial-gradient(circle at 50% 18%, rgba(99, 102, 241, 0.28), transparent 48%),
+        radial-gradient(circle at 85% 88%, rgba(139, 92, 246, 0.14), transparent 42%),
+        linear-gradient(180deg, #090913 0%, #07070b 100%);
+      overflow-y: auto;
+    }
+
+    #authModal .auth-full-wrap {
+      width: 100%;
+      max-width: 400px;
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    #authModal .mob-sheet {
+      background: rgba(17, 17, 26, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 24px;
+      max-height: none;
+      overflow: visible;
+      padding: 20px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .mob-sheet {
+      background: var(--bg-surface);
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 22px 22px 0 0;
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 18px 16px calc(22px + var(--safe-bottom));
+    }
+
+    .spinner {
+      width: 38px;
+      height: 38px;
+      border: 4px solid rgba(255, 255, 255, 0.15);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <!-- Toast Mobile -->
+  <div id="toastBox" class="fixed top-4 left-1/2 -translate-x-1/2 z-[90] flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="hidden fixed inset-0 z-[80] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-6 text-center">
+    <div class="spinner"></div>
+    <p id="loadingText" class="text-sm font-semibold text-white">Carregando...</p>
+  </div>
+
+  <!-- App Shell (oculto até adicionar uma conta/lista) -->
+  <div id="appShell" class="hidden">
+    <!-- Cabeçalho Mobile -->
+    <header id="topHeader">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-extrabold text-sm shadow-lg shrink-0">SV</div>
+        <div class="min-w-0">
+          <h1 id="headerTitle" class="text-sm font-bold leading-tight truncate">StreamVibe</h1>
+          <p id="headerSub" class="text-[11px] text-zinc-400 truncate">Mobile PWA</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="installPwaBtn" class="hidden px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Instalar</button>
+        <button type="button" onclick="openAuthModal()" class="p-2.5 rounded-xl bg-white/10 text-white" aria-label="Conta ou Lista">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Player Fixo 16:9 no Topo -->
+    <section id="playerDock" class="hidden">
+      <div class="player-aspect">
+        <video id="videoEl" playsinline webkit-playsinline controls></video>
+        <span id="playerBadge" class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-extrabold">AO VIVO</span>
+      </div>
+      <!-- Barra de controle compacta abaixo do vídeo -->
+      <div class="px-3 py-2 bg-[#0d0d16] flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <p id="playerTitle" class="text-xs font-bold text-white truncate flex-1">Canal</p>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="playerMuteBtn" onclick="toggleMute()" class="p-2 rounded-lg bg-white/10 text-white" aria-label="Mudo ou ativar som">
+              <svg id="muteIconSvg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <input id="mobVolRange" type="range" min="0" max="1" step="0.05" value="1" class="mob-range w-14 flex-none" aria-label="Volume" />
+            <button type="button" id="playerFavBtn" onclick="toggleCurrentFav()" class="p-2 rounded-lg bg-white/10 text-xs" aria-label="Favoritar">♡</button>
+            <button type="button" id="playerEpgBtn" onclick="openEpgSheet()" class="hidden px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px] font-bold">EPG</button>
+            <button type="button" onclick="toggleFullscreen()" class="p-2 rounded-lg bg-indigo-600 text-white" aria-label="Tela cheia">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Progresso apenas para Filmes e Séries -->
+        <div id="vodSeekRow" class="hidden flex items-center gap-2">
+          <button type="button" onclick="seekRel(-10)" class="px-2 py-1 rounded-md bg-white/10 text-[10px] font-bold active:bg-white/20">-10s</button>
+          <span id="curTimeLbl" class="text-[10px] text-zinc-400 tabular-nums w-9 text-center">00:00</span>
+          <input id="seekRange" type="range" min="0" max="100" step="0.1" value="0" class="mob-range" aria-label="Progresso do vídeo" />
+          <span id="durTimeLbl" class="text-[10px] text-zinc-400 tabular-nums w-9 text-center">00:00</span>
+          <button type="button" onclick="seekRel(10)" class="px-2 py-1 rounded-md bg-white/10 text-[10px] font-bold active:bg-white/20">+10s</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Conteúdo Principal Rolável -->
+    <main id="mainScroll">
+      <!-- Aba INÍCIO -->
+      <section id="viewHome" class="flex flex-col gap-3">
+        <div class="rounded-2xl p-4 bg-gradient-to-br from-indigo-600/30 via-[#141423] to-[#11111a] border border-white/10">
+          <p class="text-[11px] uppercase tracking-wider text-indigo-300 font-bold">Bem-vindo ao Mobile</p>
+          <h2 id="homeAccountName" class="text-lg font-extrabold mt-0.5">StreamVibe PWA</h2>
+          <p class="text-xs text-zinc-400 mt-1">Toque em uma categoria abaixo para assistir.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" onclick="switchTab('live')" class="p-4 rounded-2xl bg-[#161624] border border-white/10 flex flex-col items-start gap-2 text-left active:scale-[0.98]">
+            <div class="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+            </div>
+            <div>
+              <div class="text-sm font-bold">TV ao Vivo</div>
+              <div id="homeCountLive" class="text-xs text-zinc-400">0 canais</div>
+            </div>
+          </button>
+
+          <button type="button" onclick="switchTab('movies')" class="p-4 rounded-2xl bg-[#161624] border border-white/10 flex flex-col items-start gap-2 text-left active:scale-[0.98]">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/></svg>
+            </div>
+            <div>
+              <div class="text-sm font-bold">Filmes</div>
+              <div id="homeCountMovies" class="text-xs text-zinc-400">0 filmes</div>
+            </div>
+          </button>
+
+          <button type="button" onclick="switchTab('series')" class="p-4 rounded-2xl bg-[#161624] border border-white/10 flex flex-col items-start gap-2 text-left active:scale-[0.98]">
+            <div class="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+            </div>
+            <div>
+              <div class="text-sm font-bold">Séries</div>
+              <div id="homeCountSeries" class="text-xs text-zinc-400">0 séries</div>
+            </div>
+          </button>
+
+          <button type="button" onclick="switchTab('favorites')" class="p-4 rounded-2xl bg-[#161624] border border-white/10 flex flex-col items-start gap-2 text-left active:scale-[0.98]">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            </div>
+            <div>
+              <div class="text-sm font-bold">Favoritos</div>
+              <div id="homeCountFavs" class="text-xs text-zinc-400">0 itens</div>
+            </div>
+          </button>
+        </div>
+
+        <button type="button" onclick="openAuthModal()" class="mt-2 w-full py-3 rounded-xl bg-white/10 border border-white/10 text-xs font-bold text-zinc-200">
+          Trocar Conta ou Lista IPTV
+        </button>
+
+        <p class="text-center text-[10px] uppercase tracking-widest text-zinc-500 mt-4">
+          Criado por <strong class="text-zinc-300">Mailson Cardoso</strong>
+        </p>
+      </section>
+
+      <!-- Aba CATÁLOGO (TV / Filmes / Séries / Favoritos) -->
+      <section id="viewCatalog" class="hidden">
+        <!-- Busca -->
+        <div class="relative mb-3">
+          <input id="searchInput" type="search" placeholder="Buscar canal, filme ou série..." class="w-full h-11 pl-4 pr-10 rounded-xl bg-[#161624] border border-white/10 text-sm text-white placeholder-zinc-500 outline-none focus:border-indigo-500" />
+          <button type="button" id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-zinc-400">✕</button>
+        </div>
+
+        <!-- Chips de Subcategoria -->
+        <div id="groupChips" class="chips-row"></div>
+
+        <!-- Grade / Lista -->
+        <div id="itemsContainer" class="flex flex-col gap-2"></div>
+        <div id="emptyState" class="hidden py-14 text-center text-sm text-zinc-400">Nenhum item encontrado.</div>
+        <button type="button" id="loadMoreBtn" onclick="renderNextBatch()" class="hidden mt-4 w-full py-3 rounded-xl bg-white/10 border border-white/10 text-xs font-bold text-white">Carregar mais</button>
+      </section>
+    </main>
+
+    <!-- Barra de Navegação Inferior -->
+    <nav id="bottomNav" aria-label="Navegação principal">
+      <button type="button" class="nav-btn active" data-nav="home" onclick="switchTab('home')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+        <span>Início</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="live" onclick="switchTab('live')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+        <span>TV</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="movies" onclick="switchTab('movies')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/></svg>
+        <span>Filmes</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="series" onclick="switchTab('series')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+        <span>Séries</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="favorites" onclick="switchTab('favorites')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        <span>Favoritos</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL LOGIN / CONTA (Tela Cheia Nativa) -->
+  <div id="authModal" class="mob-modal">
+    <div class="auth-full-wrap">
+      <!-- Marca centralizada estilo app nativo -->
+      <div class="flex flex-col items-center text-center relative">
+        <button type="button" id="closeAuthBtn" onclick="closeAuthModal()" class="hidden absolute right-0 top-0 w-9 h-9 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/10" aria-label="Fechar login">✕</button>
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-[0_12px_36px_rgba(99,102,241,0.45)] mb-3">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
+            <polygon points="7,4 20,12 7,20"/>
+          </svg>
+        </div>
+        <h2 class="text-2xl font-extrabold tracking-tight text-white">StreamVibe</h2>
+        <p class="text-xs text-zinc-400 mt-1">Conecte sua conta IPTV para começar a assistir</p>
+      </div>
+
+      <!-- Card de Login -->
+      <div class="mob-sheet">
+        <div class="grid grid-cols-3 gap-1.5 mb-4 p-1 rounded-xl bg-black/45 border border-white/5">
+          <button type="button" class="auth-tab py-2.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition" data-at="xtream" onclick="switchAuthTab('xtream')">Xtream</button>
+          <button type="button" class="auth-tab py-2.5 rounded-lg text-xs font-bold text-zinc-400 transition" data-at="url" onclick="switchAuthTab('url')">Link M3U</button>
+          <button type="button" class="auth-tab py-2.5 rounded-lg text-xs font-bold text-zinc-400 transition" data-at="file" onclick="switchAuthTab('file')">Arquivo/Demo</button>
+        </div>
+
+        <div id="panelXtream" class="flex flex-col gap-3">
+          <form onsubmit="event.preventDefault(); loginXtream();" class="flex flex-col gap-3">
+            <div class="flex flex-col gap-1.5">
+              <label for="xServer" class="text-[11px] font-semibold text-zinc-400 px-1">Servidor / DNS</label>
+              <input id="xServer" type="url" placeholder="http://meudns.com:8080" class="h-12 px-4 rounded-xl bg-black/50 border border-white/10 text-sm text-white placeholder-zinc-500 outline-none focus:border-indigo-500" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label for="xUser" class="text-[11px] font-semibold text-zinc-400 px-1">Usuário</label>
+              <input id="xUser" type="text" placeholder="Seu usuário" autocomplete="username" class="h-12 px-4 rounded-xl bg-black/50 border border-white/10 text-sm text-white placeholder-zinc-500 outline-none focus:border-indigo-500" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label for="xPass" class="text-[11px] font-semibold text-zinc-400 px-1">Senha</label>
+              <input id="xPass" type="password" placeholder="Sua senha" autocomplete="current-password" class="h-12 px-4 rounded-xl bg-black/50 border border-white/10 text-sm text-white placeholder-zinc-500 outline-none focus:border-indigo-500" />
+            </div>
+            <label class="flex items-center gap-2.5 text-xs text-zinc-300 px-1 py-1">
+              <input id="xCors" type="checkbox" checked class="w-4 h-4 accent-indigo-500 rounded" />
+              Usar Proxy HTTPS (Cloudflare Worker)
+            </label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="saveCredentialsManual()" class="h-12 rounded-xl bg-white/10 border border-white/10 text-white text-xs font-bold active:scale-[0.99] transition">
+                Salvar Dados
+              </button>
+              <button type="submit" class="h-12 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-95 text-white text-sm font-bold shadow-lg active:scale-[0.99] transition">
+                Entrar
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div id="panelUrl" class="hidden flex flex-col gap-3">
+          <div class="flex flex-col gap-1.5">
+            <label for="m3uUrl" class="text-[11px] font-semibold text-zinc-400 px-1">Link da Lista M3U</label>
+            <input id="m3uUrl" type="url" placeholder="Cole o link .m3u aqui..." class="h-12 px-4 rounded-xl bg-black/50 border border-white/10 text-sm text-white placeholder-zinc-500 outline-none focus:border-indigo-500" />
+          </div>
+          <label class="flex items-center gap-2.5 text-xs text-zinc-300 px-1 py-1">
+            <input id="m3uCors" type="checkbox" class="w-4 h-4 accent-indigo-500 rounded" />
+            Usar Proxy HTTPS (Cloudflare Worker)
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="saveM3uLinkManual()" class="h-12 rounded-xl bg-white/10 border border-white/10 text-white text-xs font-bold active:scale-[0.99] transition">
+              Salvar Link
+            </button>
+            <button type="button" onclick="loadFromUrl()" class="h-12 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-95 text-white text-sm font-bold shadow-lg active:scale-[0.99] transition">
+              Carregar Lista
+            </button>
+          </div>
+        </div>
+
+        <div id="panelFile" class="hidden flex flex-col gap-3">
+          <label class="py-8 px-4 rounded-xl border-2 border-dashed border-white/20 text-center text-xs text-zinc-300 cursor-pointer">
+            Toque para selecionar seu arquivo <strong>.m3u</strong>
+            <input type="file" accept=".m3u,.m3u8,.txt" class="hidden" onchange="loadFromFile(event)" />
+          </label>
+          <button type="button" onclick="loadDemo()" class="h-12 rounded-xl bg-white/10 border border-white/10 text-white text-sm font-bold">
+            Carregar Demonstração
+          </button>
+        </div>
+      </div>
+
+      <p class="text-center text-[10px] uppercase tracking-widest text-zinc-500">
+        Criado por <strong class="text-zinc-300">Mailson Cardoso</strong>
+      </p>
+    </div>
+  </div>
+
+  <!-- MODAL DETALHES FILME / SÉRIE -->
+  <div id="detailModal" class="mob-modal hidden">
+    <div class="mob-sheet">
+      <div class="flex gap-3.5 mb-4">
+        <img id="detPoster" src="" alt="" class="w-24 aspect-[2/3] rounded-xl object-cover bg-zinc-900 border border-white/10 shrink-0" />
+        <div class="min-w-0 flex-1 flex flex-col justify-between">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <h3 id="detTitle" class="text-base font-extrabold leading-tight">Título</h3>
+              <button type="button" onclick="closeDetailModal()" class="w-8 h-8 rounded-lg bg-white/10 text-white shrink-0">✕</button>
+            </div>
+            <p id="detMeta" class="text-xs text-zinc-400 mt-1"></p>
+          </div>
+          <button type="button" id="detPlayBtn" onclick="playDetailMovie()" class="mt-3 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">▶ Assistir Agora</button>
+        </div>
+      </div>
+      <p id="detSynopsis" class="text-xs text-zinc-300 leading-relaxed mb-4"></p>
+      <div id="detSeriesWrap" class="hidden flex flex-col gap-3">
+        <select id="detSeasonSelect" onchange="renderEpisodes(Number(this.value))" class="h-11 px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-white"></select>
+        <div id="detEpisodesList" class="flex flex-col gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EPG -->
+  <div id="epgModal" class="mob-modal hidden">
+    <div class="mob-sheet">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="epgTitle" class="text-sm font-extrabold">Programação (EPG)</h3>
+        <button type="button" onclick="closeEpgSheet()" class="w-8 h-8 rounded-lg bg-white/10 text-white">✕</button>
+      </div>
+      <div id="epgBody" class="flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <script>
+    // Altere aqui se o nome do seu Worker na Cloudflare for diferente
+    const WORKER_PROXY_URL = 'https://iptv-proxy.dutrel-dutrel1.workers.dev/proxy?url=';
+
+    function corsUrl(url, use) {
+      return use ? WORKER_PROXY_URL + encodeURIComponent(url) : url;
+    }
+
+    // Prompt nativo de instalação PWA (Android Chrome)
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('installPwaBtn');
+      if (btn) btn.classList.remove('hidden');
+    });
+    document.getElementById('installPwaBtn').addEventListener('click', async function () {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      this.classList.add('hidden');
+    });
+
+    const BATCH = 40;
+    const state = {
+      live: [], movies: [], series: [], allById: new Map(),
+      favs: new Set(JSON.parse(localStorage.getItem('sv_mob_favs') || '[]')),
+      xtream: null,
+      tab: 'home',
+      group: '__ALL__',
+      query: '',
+      filtered: [],
+      rendered: 0,
+      hasList: false,
+      currentItem: null,
+      detailItem: null,
+      hls: null,
+    };
+
+    function toast(msg, type) {
+      const box = document.getElementById('toastBox');
+      const el = document.createElement('div');
+      el.className = 'px-4 py-2.5 rounded-xl text-xs font-semibold text-center shadow-lg border ' +
+        (type === 'error' ? 'bg-red-950/95 border-red-500/50 text-red-200' : 'bg-zinc-900/95 border-white/15 text-white');
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(function () { el.remove(); }, 3000);
+    }
+
+    function loading(show, text) {
+      document.getElementById('loadingOverlay').classList.toggle('hidden', !show);
+      if (text) document.getElementById('loadingText').textContent = text;
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function normalizeImg(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (/^https?:\/\/image\.tmdb\.org\//i.test(s)) {
+        return 'https://wsrv.nl/?url=' + encodeURIComponent(s.replace(/^https?:\/\//i, '')) + '&w=342&output=webp';
+      }
+      return s;
+    }
+
+    function fbImg(txt, poster) {
+      const l = encodeURIComponent(String(txt || 'SV').slice(0, 10));
+      return poster ? 'https://placehold.co/300x450/161624/818cf8?text=' + l : 'https://placehold.co/160x100/161624/a1a1b5?text=' + l;
+    }
+
+    function normServer(u) {
+      let s = String(u || '').trim();
+      if (!s) return '';
+      if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+      return s.replace(/\/+$/, '');
+    }
+
+    function switchAuthTab(tab) {
+      document.querySelectorAll('.auth-tab').forEach(function (b) {
+        const act = b.dataset.at === tab;
+        b.classList.toggle('bg-indigo-600', act);
+        b.classList.toggle('text-white', act);
+        b.classList.toggle('text-zinc-400', !act);
+      });
+      document.getElementById('panelXtream').classList.toggle('hidden', tab !== 'xtream');
+      document.getElementById('panelUrl').classList.toggle('hidden', tab !== 'url');
+      document.getElementById('panelFile').classList.toggle('hidden', tab !== 'file');
+    }
+
+    function openAuthModal() {
+      document.getElementById('authModal').classList.remove('hidden');
+      document.getElementById('closeAuthBtn').classList.toggle('hidden', !state.hasList);
+    }
+    function closeAuthModal() {
+      document.getElementById('authModal').classList.add('hidden');
+    }
+
+    function parseM3U(text) {
+      const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+      const live = [], movies = [], seriesMap = new Map(), allById = new Map();
+      let meta = null;
+      lines.forEach(function (raw) {
+        const line = raw.trim();
+        if (!line) return;
+        if (line.startsWith('#EXTINF:')) {
+          const logoM = line.match(/tvg-logo="([^"]*)"/i);
+          const grpM = line.match(/group-title="([^"]*)"/i);
+          const name = line.includes(',') ? line.slice(line.lastIndexOf(',') + 1).trim() : 'Canal';
+          meta = { name: name, logo: logoM ? logoM[1] : '', group: grpM ? grpM[1] : 'Geral' };
+        } else if (!line.startsWith('#') && meta) {
+          const id = 'm_' + Math.random().toString(36).slice(2, 9);
+          const isVod = /\.(mp4|mkv|avi|mov)(\?.*)?$/i.test(line);
+          const item = { id: id, type: isVod ? 'movies' : 'live', name: meta.name, group: meta.group, logo: normalizeImg(meta.logo), url: line };
+          (isVod ? movies : live).push(item);
+          allById.set(id, item);
+          meta = null;
+        }
+      });
+      return { live: live, movies: movies, series: Array.from(seriesMap.values()), allById: allById };
+    }
+
+    function applyData(data, label) {
+      state.live = data.live;
+      state.movies = data.movies;
+      state.series = data.series;
+      state.allById = data.allById;
+      state.hasList = true;
+      document.getElementById('appShell').classList.remove('hidden');
+      document.getElementById('homeAccountName').textContent = label || 'Conectado';
+      document.getElementById('homeCountLive').textContent = state.live.length + ' canais';
+      document.getElementById('homeCountMovies').textContent = state.movies.length + ' filmes';
+      document.getElementById('homeCountSeries').textContent = state.series.length + ' séries';
+      updateFavCount();
+      closeAuthModal();
+      switchTab('home');
+      toast('Lista carregada com sucesso!');
+    }
+
+    function updateFavCount() {
+      const c = Array.from(state.favs).filter(function (id) { return state.allById.has(id); }).length;
+      document.getElementById('homeCountFavs').textContent = c + ' itens';
+    }
+
+    function saveCredentialsManual() {
+      const server = normServer(document.getElementById('xServer').value);
+      const user = document.getElementById('xUser').value.trim();
+      const pass = document.getElementById('xPass').value.trim();
+      const useCors = document.getElementById('xCors').checked;
+      if (!server && !user && !pass) return toast('Preencha ao menos um campo para salvar.', 'error');
+      localStorage.setItem('sv_mob_last', JSON.stringify({ server: server, user: user, pass: pass, useCors: useCors }));
+      document.getElementById('xServer').value = server;
+      toast('Credenciais salvas no dispositivo!');
+    }
+
+    function saveM3uLinkManual() {
+      const url = document.getElementById('m3uUrl').value.trim();
+      const useCors = document.getElementById('m3uCors').checked;
+      if (!url) return toast('Cole um link M3U antes de salvar.', 'error');
+      localStorage.setItem('sv_mob_m3u', JSON.stringify({ url: url, useCors: useCors }));
+      toast('Link M3U salvo no dispositivo!');
+    }
+
+    async function loginXtream() {
+      const server = normServer(document.getElementById('xServer').value);
+      const user = document.getElementById('xUser').value.trim();
+      const pass = document.getElementById('xPass').value.trim();
+      const useCors = document.getElementById('xCors').checked;
+      if (!server || !user || !pass) return toast('Preencha servidor, usuário e senha.', 'error');
+
+      loading(true, 'Conectando...');
+      const base = server + '/player_api.php?username=' + encodeURIComponent(user) + '&password=' + encodeURIComponent(pass);
+      try {
+        const auth = await fetch(corsUrl(base, useCors)).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+        if (!auth || !auth.user_info || String(auth.user_info.auth) === '0') throw new Error('Login inválido');
+        state.xtream = { server: server, user: user, pass: pass, useCors: useCors };
+        localStorage.setItem('sv_mob_last', JSON.stringify(state.xtream));
+
+        const res = await Promise.all([
+          fetch(corsUrl(base + '&action=get_live_streams', useCors)).then(function (r) { return r.json(); }).catch(function () { return []; }),
+          fetch(corsUrl(base + '&action=get_vod_streams', useCors)).then(function (r) { return r.json(); }).catch(function () { return []; }),
+          fetch(corsUrl(base + '&action=get_series', useCors)).then(function (r) { return r.json(); }).catch(function () { return []; }),
+        ]);
+
+        const allById = new Map();
+        const live = (Array.isArray(res[0]) ? res[0] : []).map(function (c) {
+          const it = {
+            id: 'xl_' + c.stream_id, type: 'live', isXtream: true, streamId: c.stream_id,
+            name: c.name || 'Canal', group: 'TV ao Vivo', logo: normalizeImg(c.stream_icon),
+            url: server + '/live/' + encodeURIComponent(user) + '/' + encodeURIComponent(pass) + '/' + c.stream_id + '.m3u8'
+          };
+          allById.set(it.id, it); return it;
+        });
+        const movies = (Array.isArray(res[1]) ? res[1] : []).map(function (m) {
+          const it = {
+            id: 'xm_' + m.stream_id, type: 'movies', isXtream: true, streamId: m.stream_id,
+            name: m.name || 'Filme', group: 'Filmes', logo: normalizeImg(m.stream_icon || m.cover),
+            rating: m.rating || '', synopsis: '',
+            url: server + '/movie/' + encodeURIComponent(user) + '/' + encodeURIComponent(pass) + '/' + m.stream_id + '.' + (m.container_extension || 'mp4')
+          };
+          allById.set(it.id, it); return it;
+        });
+        const series = (Array.isArray(res[2]) ? res[2] : []).map(function (s) {
+          const it = {
+            id: 'xs_' + s.series_id, type: 'series', isXtream: true, seriesId: s.series_id,
+            name: s.name || 'Série', group: 'Séries', logo: normalizeImg(s.cover || s.stream_icon),
+            synopsis: s.plot || '', seasons: null
+          };
+          allById.set(it.id, it); return it;
+        });
+
+        loading(false);
+        applyData({ live: live, movies: movies, series: series, allById: allById }, user);
+      } catch (err) {
+        loading(false);
+        toast('Erro: ' + err.message, 'error');
+      }
+    }
+
+    async function loadFromUrl() {
+      const url = document.getElementById('m3uUrl').value.trim();
+      const useCors = document.getElementById('m3uCors').checked;
+      if (!url) return toast('Cole um link M3U.', 'error');
+      localStorage.setItem('sv_mob_m3u', JSON.stringify({ url: url, useCors: useCors }));
+      loading(true, 'Baixando lista...');
+      try {
+        const text = await fetch(corsUrl(url, useCors)).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+        state.xtream = null;
+        loading(false);
+        applyData(parseM3U(text), 'Lista M3U');
+      } catch (e) {
+        loading(false);
+        toast('Erro ao baixar: ' + e.message, 'error');
+      }
+    }
+
+    function loadFromFile(ev) {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = function () { state.xtream = null; applyData(parseM3U(r.result), f.name); };
+      r.readAsText(f);
+    }
+
+    function loadDemo() {
+      state.xtream = null;
+      const demo = '#EXTM3U\n#EXTINF:-1 group-title="Ao Vivo",Mux Big Buck Bunny\nhttps://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8\n#EXTINF:-1 group-title="Ao Vivo",Sintel HLS\nhttps://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8\n#EXTINF:-1 group-title="Filmes",Big Buck Bunny (MP4)\nhttps://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4\n';
+      applyData(parseM3U(demo), 'Demonstração');
+    }
+
+    function switchTab(tab) {
+      state.tab = tab;
+      state.group = '__ALL__';
+      document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.nav === tab); });
+      const titles = { home: 'StreamVibe', live: 'TV ao Vivo', movies: 'Filmes', series: 'Séries', favorites: 'Favoritos' };
+      document.getElementById('headerTitle').textContent = titles[tab] || 'StreamVibe';
+
+      document.getElementById('viewHome').classList.toggle('hidden', tab !== 'home');
+      document.getElementById('viewCatalog').classList.toggle('hidden', tab === 'home');
+      document.getElementById('mainScroll').scrollTop = 0;
+
+      if (tab === 'home') {
+        stopPlayback();
+        return;
+      }
+      renderCatalog();
+    }
+
+    function clearSearch() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      state.query = '';
+      renderCatalog();
+    }
+
+    function getItemsForTab() {
+      if (state.tab === 'favorites') return Array.from(state.favs).map(function (id) { return state.allById.get(id); }).filter(Boolean);
+      return state[state.tab] || [];
+    }
+
+    function renderCatalog() {
+      let list = getItemsForTab();
+      if (state.query) {
+        const q = state.query.toLowerCase();
+        list = list.filter(function (i) { return (i.name || '').toLowerCase().includes(q); });
+      }
+      state.filtered = list;
+      state.rendered = 0;
+      const box = document.getElementById('itemsContainer');
+      const isPoster = state.tab === 'movies' || state.tab === 'series';
+      box.className = isPoster ? 'grid grid-cols-3 gap-2.5' : 'flex flex-col gap-2';
+      box.innerHTML = '';
+      document.getElementById('emptyState').classList.toggle('hidden', list.length > 0);
+      renderNextBatch();
+    }
+
+    function renderNextBatch() {
+      const box = document.getElementById('itemsContainer');
+      const slice = state.filtered.slice(state.rendered, state.rendered + BATCH);
+      const isPoster = state.tab === 'movies' || state.tab === 'series';
+      const frag = document.createDocumentFragment();
+
+      slice.forEach(function (it) {
+        const isFav = state.favs.has(it.id);
+        const fb = fbImg(it.name, isPoster);
+        const src = it.logo || fb;
+        const el = document.createElement('button');
+        el.type = 'button';
+
+        if (isPoster) {
+          el.className = 'text-left flex flex-col gap-1 active:scale-[0.97]';
+          el.innerHTML = '<div class="relative w-full aspect-[2/3] rounded-xl overflow-hidden bg-zinc-900 border border-white/10">' +
+            '<img src="' + esc(src) + '" loading="lazy" referrerpolicy="no-referrer" onerror="this.src=\'' + fb + '\'" class="w-full h-full object-cover" />' +
+            '</div><span class="text-[11px] font-semibold leading-tight line-clamp-2 text-zinc-100">' + esc(it.name) + '</span>';
+        } else {
+          el.className = 'w-full p-2.5 rounded-xl bg-[#161624] border border-white/10 flex items-center gap-3 text-left active:bg-white/10';
+          el.innerHTML = '<img src="' + esc(src) + '" loading="lazy" referrerpolicy="no-referrer" onerror="this.src=\'' + fb + '\'" class="w-12 h-9 rounded-lg object-contain bg-black/60 p-0.5 shrink-0" />' +
+            '<div class="min-w-0 flex-1"><div class="text-xs font-bold text-white truncate">' + esc(it.name) + '</div>' +
+            '<div class="text-[10px] text-zinc-400 truncate">' + (it.type === 'live' ? '● AO VIVO' : esc(it.group || '')) + '</div></div>' +
+            '<span class="text-sm ' + (isFav ? 'text-rose-500' : 'text-zinc-500') + '">' + (isFav ? '♥' : '♡') + '</span>';
+        }
+
+        el.onclick = function () { onSelectItem(it); };
+        frag.appendChild(el);
+      });
+
+      box.appendChild(frag);
+      state.rendered += slice.length;
+      document.getElementById('loadMoreBtn').classList.toggle('hidden', state.rendered >= state.filtered.length);
+    }
+
+    function onSelectItem(it) {
+      if (it.type === 'movies' || it.type === 'series') {
+        openDetailModal(it);
+      } else {
+        playItem(it);
+      }
+    }
+
+    function playItem(it, customLabel) {
+      state.currentItem = it;
+      const dock = document.getElementById('playerDock');
+      const v = document.getElementById('videoEl');
+      dock.classList.remove('hidden');
+      document.getElementById('playerTitle').textContent = customLabel || it.name;
+      document.getElementById('playerBadge').textContent = it.type === 'live' ? 'AO VIVO' : (it.type === 'series' ? 'SÉRIE' : 'FILME');
+      document.getElementById('playerBadge').className = 'absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md text-white text-[10px] font-extrabold ' + (it.type === 'live' ? 'bg-red-600' : 'bg-indigo-600');
+      document.getElementById('vodSeekRow').classList.toggle('hidden', it.type === 'live');
+      document.getElementById('playerEpgBtn').classList.toggle('hidden', !(it.type === 'live' && it.isXtream));
+      syncPlayerFav();
+
+      if (state.hls) { try { state.hls.destroy(); } catch (e) {} state.hls = null; }
+      const useProxy = !!(state.xtream && state.xtream.useCors);
+      const url = corsUrl(it.url, useProxy);
+      const isHls = /\.m3u8(\?.*)?$/i.test(it.url) || /\/live\//i.test(it.url);
+
+      if (isHls && window.Hls && window.Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+        state.hls = hls;
+        hls.loadSource(url);
+        hls.attachMedia(v);
+        hls.on(Hls.Events.MANIFEST_PARSED, function () { v.play().catch(function () {}); });
+      } else {
+        v.src = url;
+        v.load();
+        v.play().catch(function () {});
+      }
+    }
+
+    function stopPlayback() {
+      if (state.hls) { try { state.hls.destroy(); } catch (e) {} state.hls = null; }
+      const v = document.getElementById('videoEl');
+      try { v.pause(); } catch (e) {}
+      v.removeAttribute('src');
+      v.load();
+      state.currentItem = null;
+      document.getElementById('playerDock').classList.add('hidden');
+    }
+
+    function toggleCurrentFav() {
+      if (!state.currentItem) return;
+      const id = state.currentItem.id;
+      if (state.favs.has(id)) state.favs.delete(id);
+      else state.favs.add(id);
+      localStorage.setItem('sv_mob_favs', JSON.stringify(Array.from(state.favs)));
+      syncPlayerFav();
+      updateFavCount();
+      toast(state.favs.has(id) ? 'Favoritado!' : 'Removido dos favoritos.');
+    }
+
+    function syncPlayerFav() {
+      const b = document.getElementById('playerFavBtn');
+      const fav = state.currentItem && state.favs.has(state.currentItem.id);
+      b.textContent = fav ? '♥' : '♡';
+      b.classList.toggle('text-rose-500', !!fav);
+    }
+
+    function seekRel(delta) {
+      const v = document.getElementById('videoEl');
+      if (!v) return;
+      const hasDur = Number.isFinite(v.duration) && v.duration > 0;
+      const target = hasDur
+        ? Math.max(0, Math.min(v.duration, (v.currentTime || 0) + delta))
+        : Math.max(0, (v.currentTime || 0) + delta);
+      try {
+        v.currentTime = target;
+      } catch (e) {}
+    }
+
+    function syncMuteIcon() {
+      const v = document.getElementById('videoEl');
+      const svg = document.getElementById('muteIconSvg');
+      if (!svg || !v) return;
+      if (v.muted || v.volume === 0) {
+        svg.innerHTML = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+      } else {
+        svg.innerHTML = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
+      }
+    }
+
+    function toggleMute() {
+      const v = document.getElementById('videoEl');
+      const volRange = document.getElementById('mobVolRange');
+      if (!v) return;
+      v.muted = !v.muted;
+      if (!v.muted && v.volume === 0) v.volume = 0.5;
+      if (volRange) volRange.value = v.muted ? '0' : String(v.volume);
+      syncMuteIcon();
+    }
+
+    function toggleFullscreen() {
+      const v = document.getElementById('videoEl');
+      if (!v) return;
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        return;
+      }
+      if (v.requestFullscreen) {
+        v.requestFullscreen().catch(function () {
+          if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+        });
+      } else if (v.webkitRequestFullscreen) {
+        v.webkitRequestFullscreen();
+      } else if (v.webkitEnterFullscreen) {
+        v.webkitEnterFullscreen();
+      } else {
+        toast('Use o botão de tela cheia do próprio vídeo.', 'info');
+      }
+    }
+
+    async function openDetailModal(it) {
+      state.detailItem = it;
+      const modal = document.getElementById('detailModal');
+      document.getElementById('detPoster').src = it.logo || fbImg(it.name, true);
+      document.getElementById('detTitle').textContent = it.name;
+      document.getElementById('detMeta').textContent = it.type === 'series' ? 'Série' : ('Filme' + (it.rating ? ' • ★ ' + it.rating : ''));
+      document.getElementById('detSynopsis').textContent = it.synopsis || 'Carregando sinopse...';
+      document.getElementById('detPlayBtn').classList.toggle('hidden', it.type === 'series');
+      document.getElementById('detSeriesWrap').classList.toggle('hidden', it.type !== 'series');
+      modal.classList.remove('hidden');
+
+      if (it.isXtream && state.xtream) {
+        const s = state.xtream;
+        if (it.type === 'movies' && !it.synopsis) {
+          const url = s.server + '/player_api.php?username=' + encodeURIComponent(s.user) + '&password=' + encodeURIComponent(s.pass) + '&action=get_vod_info&vod_id=' + encodeURIComponent(it.streamId);
+          fetch(corsUrl(url, s.useCors)).then(function (r) { return r.json(); }).then(function (d) {
+            it.synopsis = (d && d.info && (d.info.plot || d.info.description)) || 'Sinopse não disponível.';
+            document.getElementById('detSynopsis').textContent = it.synopsis;
+          }).catch(function () { document.getElementById('detSynopsis').textContent = 'Sinopse não disponível.'; });
+        } else if (it.type === 'series') {
+          const url = s.server + '/player_api.php?username=' + encodeURIComponent(s.user) + '&password=' + encodeURIComponent(s.pass) + '&action=get_series_info&series_id=' + encodeURIComponent(it.seriesId);
+          try {
+            const d = await fetch(corsUrl(url, s.useCors)).then(function (r) { return r.json(); });
+            it.seasons = (d && d.episodes) ? d.episodes : {};
+            if (d && d.info && d.info.plot) document.getElementById('detSynopsis').textContent = d.info.plot;
+            const seasons = Object.keys(it.seasons).map(Number).sort(function (a, b) { return a - b; });
+            const sel = document.getElementById('detSeasonSelect');
+            sel.innerHTML = seasons.map(function (n) { return '<option value="' + n + '">Temporada ' + n + '</option>'; }).join('');
+            if (seasons.length) renderEpisodes(seasons[0]);
+          } catch (e) {
+            document.getElementById('detEpisodesList').innerHTML = '<p class="text-xs text-red-300">Erro ao carregar episódios.</p>';
+          }
+        }
+      }
+    }
+
+    function renderEpisodes(season) {
+      const it = state.detailItem;
+      if (!it || !it.seasons || !state.xtream) return;
+      const eps = it.seasons[season] || [];
+      const s = state.xtream;
+      document.getElementById('detEpisodesList').innerHTML = eps.map(function (ep) {
+        const u = s.server + '/series/' + encodeURIComponent(s.user) + '/' + encodeURIComponent(s.pass) + '/' + ep.id + '.' + (ep.container_extension || 'mp4');
+        return '<button type="button" onclick="playSeriesEp(\'' + esc(u) + '\', \'' + esc(it.name + ' T' + season + 'E' + ep.episode_num) + '\')" class="w-full p-3 rounded-xl bg-white/5 border border-white/10 text-left text-xs font-semibold text-white">Ep ' + ep.episode_num + ' — ' + esc(ep.title || '') + '</button>';
+      }).join('');
+    }
+
+    function playSeriesEp(url, label) {
+      const parent = state.detailItem;
+      closeDetailModal();
+      playItem({ id: parent.id, type: 'series', name: label, url: url }, label);
+    }
+
+    function playDetailMovie() {
+      const it = state.detailItem;
+      closeDetailModal();
+      if (it) playItem(it);
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    async function openEpgSheet() {
+      const it = state.currentItem;
+      if (!it || !it.isXtream || !state.xtream) return;
+      document.getElementById('epgModal').classList.remove('hidden');
+      const body = document.getElementById('epgBody');
+      body.innerHTML = '<p class="text-xs text-zinc-400">Carregando EPG...</p>';
+      const s = state.xtream;
+      const url = s.server + '/player_api.php?username=' + encodeURIComponent(s.user) + '&password=' + encodeURIComponent(s.pass) + '&action=get_short_epg&limit=10&stream_id=' + encodeURIComponent(it.streamId);
+      try {
+        const data = await fetch(corsUrl(url, s.useCors)).then(function (r) { return r.json(); });
+        const list = (data && data.epg_listings) ? data.epg_listings : [];
+        if (!list.length) { body.innerHTML = '<p class="text-xs text-zinc-400">Sem programação para este canal.</p>'; return; }
+        body.innerHTML = list.map(function (ep) {
+          let t = ep.title || 'Programa';
+          try { t = atob(t); } catch (e) {}
+          const st = ep.start_timestamp ? new Date(ep.start_timestamp * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+          return '<div class="p-3 rounded-xl bg-white/5 border border-white/10"><div class="text-[11px] text-indigo-300 font-bold">' + st + '</div><div class="text-xs font-semibold text-white">' + esc(t) + '</div></div>';
+        }).join('');
+      } catch (e) {
+        body.innerHTML = '<p class="text-xs text-red-300">Falha ao carregar EPG.</p>';
+      }
+    }
+
+    function closeEpgSheet() {
+      document.getElementById('epgModal').classList.add('hidden');
+    }
+
+    // Eventos de busca e barra de progresso VOD
+    document.getElementById('searchInput').addEventListener('input', function (e) {
+      state.query = e.target.value.trim();
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', !state.query);
+      renderCatalog();
+    });
+
+    const videoEl = document.getElementById('videoEl');
+    const seekRange = document.getElementById('seekRange');
+    const curLbl = document.getElementById('curTimeLbl');
+    const durLbl = document.getElementById('durTimeLbl');
+    const mobVolRange = document.getElementById('mobVolRange');
+    let isSeeking = false;
+
+    function fmt(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return '00:00';
+      const s = Math.floor(sec);
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+      const p = function (n) { return String(n).padStart(2, '0'); };
+      return h > 0 ? (h + ':' + p(m) + ':' + p(r)) : (p(m) + ':' + p(r));
+    }
+
+    function updateMobProgress() {
+      const hasDur = Number.isFinite(videoEl.duration) && videoEl.duration > 0;
+      if (hasDur && !isSeeking) {
+        seekRange.value = String((videoEl.currentTime / videoEl.duration) * 100);
+        curLbl.textContent = fmt(videoEl.currentTime);
+        durLbl.textContent = fmt(videoEl.duration);
+      } else if (!hasDur) {
+        curLbl.textContent = fmt(videoEl.currentTime);
+        durLbl.textContent = '--:--';
+      }
+    }
+
+    videoEl.addEventListener('loadedmetadata', updateMobProgress);
+    videoEl.addEventListener('durationchange', updateMobProgress);
+    videoEl.addEventListener('timeupdate', updateMobProgress);
+    videoEl.addEventListener('seeked', updateMobProgress);
+
+    seekRange.addEventListener('input', function () {
+      isSeeking = true;
+      if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+        curLbl.textContent = fmt((parseFloat(seekRange.value) / 100) * videoEl.duration);
+      }
+    });
+    seekRange.addEventListener('change', function () {
+      if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+        videoEl.currentTime = (parseFloat(seekRange.value) / 100) * videoEl.duration;
+      }
+      isSeeking = false;
+    });
+
+    if (mobVolRange) {
+      mobVolRange.addEventListener('input', function () {
+        const val = parseFloat(mobVolRange.value);
+        videoEl.volume = val;
+        videoEl.muted = val === 0;
+        syncMuteIcon();
+      });
+    }
+
+    // Preenche última conta salva (Xtream) e último link M3U salvo
+    try {
+      const last = JSON.parse(localStorage.getItem('sv_mob_last') || 'null');
+      if (last) {
+        document.getElementById('xServer').value = last.server || '';
+        document.getElementById('xUser').value = last.user || '';
+        document.getElementById('xPass').value = last.pass || '';
+        document.getElementById('xCors').checked = !!last.useCors;
+      }
+    } catch (e) {}
+    try {
+      const lastM3u = JSON.parse(localStorage.getItem('sv_mob_m3u') || 'null');
+      if (lastM3u) {
+        document.getElementById('m3uUrl').value = lastM3u.url || '';
+        document.getElementById('m3uCors').checked = !!lastM3u.useCors;
+      }
+    } catch (e) {}
+  </script>
+</body>
+</html>
